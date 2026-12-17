@@ -1,0 +1,82 @@
+plugins {
+    id 'java'
+}
+
+version = '1.0.1'
+
+// 表格和测试只依赖 JDK，打包插件时才需要 IntelliJ Platform。
+sourceSets {
+    idea {
+        compileClasspath += sourceSets.main.output
+    }
+    benchmark {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+def sdk = findProperty('ideaHome') ?: System.getenv('IDEA_HOME') ?: [
+    '/Applications/IntelliJ IDEA CE.app/Contents',
+    '/Applications/IntelliJ IDEA.app/Contents',
+    '/Applications/IntelliJ IDEA Community 2026.3.app/Contents'
+].find { file("$it/lib").isDirectory() }
+
+def sdkLib = sdk ? file("$sdk/lib") : null
+if (sdkLib) {
+    dependencies {
+        ideaCompileOnly fileTree(dir: sdkLib, include: '*.jar')
+    }
+}
+compileIdeaJava {
+    doFirst {
+        if (!sdkLib?.isDirectory()) {
+            throw new GradleException('Set IDEA_HOME or -PideaHome to the IntelliJ installation directory containing lib/.')
+        }
+    }
+}
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+    options.compilerArgs += '-proc:none'
+}
+processIdeaResources {
+    def pluginVersion = project.version
+    inputs.property('version', pluginVersion)
+    filesMatching('META-INF/plugin.xml') {
+        filter { line -> line.replace('${version}', pluginVersion) }
+    }
+}
+jar {
+    from sourceSets.idea.output
+    from('LICENSE') { into 'META-INF' }
+}
+tasks.register('buildPlugin', Zip) {
+    group = 'build'
+    description = 'Package CSV Grid for Install Plugin from Disk.'
+    from(jar) { into 'csv-grid/lib' }
+    from('LICENSE') { into 'csv-grid' }
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    archiveBaseName = project.name
+}
+assemble.dependsOn buildPlugin
+
+tasks.register('gridTest', JavaExec) {
+    group = 'verification'
+    description = 'Run parser, synchronization and Swing tests without an IDE.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'local.csvgrid.GridTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+// 测试入口为普通 Java main，不启动 JUnit 测试引擎。
+test {
+    dependsOn gridTest
+    exclude '**/GridTest*.class'
+}
+tasks.register('benchmark', JavaExec) {
+    group = 'verification'
+    description = 'Measure CSV and Swing performance on 200,000 rows.'
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'local.csvgrid.Benchmark'
+    systemProperty 'java.awt.headless', 'true'
+    maxHeapSize = '512m'
+}

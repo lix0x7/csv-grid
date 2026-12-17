@@ -1,0 +1,16 @@
+<idea-plugin>
+    <id>local.csvgrid</id>
+    <name>CSV Grid</name>
+    <vendor>CSV Grid contributors</vendor>
+    <version>${version}</version>
+    <idea-version since-build="252"/>
+    <depends>com.intellij.modules.platform</depends>
+    <description>Edit comma-separated files in a synchronized table with multiline cells, filtering, sorting and row or column reordering.</description>
+    <extensions defaultExtensionNs="com.intellij">
+        <fileEditorProvider implementation="local.csvgrid.CsvEditorProvider"/>
+    </extensions>
+    <projectListeners>
+        <listener class="local.csvgrid.CsvEditorProvider$OnOpen"
+                  topic="com.intellij.openapi.fileEditor.FileEditorManagerListener"/>
+    </projectListeners>
+</idea-plugin>
